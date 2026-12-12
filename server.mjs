@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, statSync, createReadStream } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomInt } from "node:crypto";
+import { mediaService } from "./media.mjs";
+import { answerFrom, followUp } from "./conversation.mjs";
 import { fileURLToPath } from "node:url";
-import { retrieve } from "./search.mjs";
+import { retrieve, candidates } from "./search.mjs";
 
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const db = new DatabaseSync(process.env.DB_FILE || "focus.sqlite");
@@ -33,6 +35,10 @@ function addVideo(course, title, src, segments) {
     clean(title),
     src,
   );
+  insertSegments(id, segments);
+  return id;
+}
+function insertSegments(id, segments) {
   for (const s of segments) {
     check(
       Number.isFinite(s.start) &&
@@ -46,12 +52,11 @@ function addVideo(course, title, src, segments) {
       id,
       clean(s.title),
       clean(s.text, 1500),
-      s.tags || "",
+      typeof s.tags === "string" ? s.tags.slice(0, 500) : "",
       s.start,
       s.end,
     );
   }
-  return id;
 }
 function seed(space) {
   run("INSERT INTO spaces(id) VALUES(?)", space);
@@ -113,15 +118,16 @@ async function findSemanticMatch(space, body) {
   if (!rank || !space || body.action !== "ask") return;
   const question = clean(body.question, 100);
   const rows = all(
-    `SELECT s.id,s.title,s.text FROM spaces w JOIN enrollments e ON e.student=w.active
+    `SELECT s.id,s.title,s.text,s.tags FROM spaces w JOIN enrollments e ON e.student=w.active
     JOIN courses c ON c.id=e.course JOIN videos v ON v.course=c.id JOIN segments s ON s.video=v.id
-    WHERE w.id=? AND c.id=? AND c.status='已發布' LIMIT 81`,
+    WHERE w.id=? AND c.id=? AND c.status='已發布'`,
     space,
     body.course,
   );
-  if (!rows.length || rows.length > 80) return;
+  const shortlist = candidates(rows, question);
+  if (!shortlist.length) return;
   try {
-    return await rank(rows, question);
+    return await rank(shortlist, question);
   } catch {
     return undefined;
   }
@@ -138,8 +144,9 @@ function handle(space, b, semantic) {
   const admin = me.role === "管理員";
   const student = me.role === "學生";
   const courses = all(
-    "SELECT c.* FROM courses c JOIN users u ON u.id=c.owner WHERE u.space=?",
+    "SELECT c.* FROM courses c JOIN users u ON u.id=c.owner WHERE u.space=? OR EXISTS(SELECT 1 FROM enrollments WHERE course=c.id AND student=?)",
     space,
+    me.id,
   ).filter(
     (c) =>
       admin ||
@@ -162,11 +169,76 @@ function handle(space, b, semantic) {
   const broadcast = (id, text) =>
     roster(id).forEach((uid) => notify(uid, text));
   const manage = () => check(course && !student);
+  const line = one("SELECT * FROM line_accounts WHERE student=?", me.id);
   switch (b.action) {
+    case "invite":
+      manage();
+      check(course.status === "已發布", "請先發布課程");
+      run(
+        "INSERT OR IGNORE INTO invitations VALUES(?,?)",
+        course.id,
+        randomUUID(),
+      );
+      return one("SELECT token FROM invitations WHERE course=?", course.id);
+    case "cancelInvite":
+      manage();
+      run("DELETE FROM invitations WHERE course=?", course.id);
+      break;
+    case "join": {
+      check(student, "請先切換為學生再加入");
+      const share = one(
+        "SELECT c.id FROM invitations i JOIN courses c ON c.id=i.course WHERE token=? AND status='已發布'",
+        b.token,
+      );
+      check(share, "課程尚未發布或連結已失效");
+      run("INSERT OR IGNORE INTO enrollments VALUES(?,?)", share.id, me.id);
+      return share;
+    }
+    case "lineCode": {
+      check(student && !line?.bound);
+      const code = String(randomInt(100000, 1000000));
+      run(
+        "INSERT OR REPLACE INTO line_accounts(student,code,expires) VALUES(?,?,unixepoch()+600)",
+        me.id,
+        code,
+      );
+      return { code };
+    }
+    case "bind":
+      check(
+        student &&
+          line?.code &&
+          line.code === b.code &&
+          line.expires > Date.now() / 1000,
+        "綁定碼錯誤或逾時，請重新取得",
+      );
+      run("UPDATE line_accounts SET bound=1,code=NULL WHERE student=?", me.id);
+      break;
+    case "unbind":
+      run("DELETE FROM line_accounts WHERE student=?", me.id);
+      break;
+    case "lineCourse":
+      check(student && line?.bound && course);
+      check(
+        one("SELECT 1 FROM videos WHERE course=?", course.id),
+        "此課程還沒有影片",
+      );
+      run(
+        "UPDATE line_accounts SET course=?,thread=? WHERE student=?",
+        course.id,
+        "line-" + randomUUID(),
+        me.id,
+      );
+      break;
     case "state": {
       for (const c of courses) {
         if (!student) {
           c.roster = roster(c.id);
+          c.guests = all(
+            "SELECT u.id,u.name FROM users u JOIN enrollments e ON e.student=u.id WHERE e.course=? AND u.space!=?",
+            c.id,
+            space,
+          );
           c.faqs = all(
             "SELECT question,hits FROM faqs WHERE course=? ORDER BY hits DESC",
             c.id,
@@ -178,6 +250,10 @@ function handle(space, b, semantic) {
           c.id,
         );
         for (const v of c.videos) {
+          v.job = one(
+            "SELECT state,percent,error FROM jobs WHERE video=?",
+            v.id,
+          );
           v.segments = all(
             "SELECT id,title,text,start,end FROM segments WHERE video=? ORDER BY start",
             v.id,
@@ -202,6 +278,7 @@ function handle(space, b, semantic) {
       }
       return {
         me,
+        line: line?.bound ? { course: line.course, thread: line.thread } : null,
         members,
         courses,
         notices: all(
@@ -270,6 +347,8 @@ function handle(space, b, semantic) {
       ];
       if (b.course) {
         manage();
+        if (b.status !== "已發布")
+          run("DELETE FROM invitations WHERE course=?", course.id);
         run(
           "UPDATE courses SET title=?,description=?,status=? WHERE id=?",
           ...values,
@@ -328,6 +407,7 @@ function handle(space, b, semantic) {
     }
     case "revoke":
       manage();
+      run("DELETE FROM invitations WHERE course=?", course.id);
       run(
         "DELETE FROM enrollments WHERE course=? AND student=?",
         course.id,
@@ -338,12 +418,65 @@ function handle(space, b, semantic) {
       manage();
       run("DELETE FROM faqs WHERE course=?", course.id);
       break;
-    case "video":
+    case "begin":
       manage();
-      check(/^local:[\da-f-]{36}$|^yt:[\w-]{11}$/.test(b.src), "影片來源無效");
-      addVideo(course.id, b.title, b.src, b.segments);
-      broadcast(course.id, "新增影片：" + b.title);
+      return media.begin(course.id, b.size);
+    case "part":
+      manage();
+      media.append(course.id, b.token, b.offset, b.bytes);
       break;
+    case "discard":
+      manage();
+      run("DELETE FROM uploads WHERE course=? AND token=?", course.id, b.token);
+      break;
+    case "retry":
+      manage();
+      check(
+        one(
+          "SELECT 1 FROM jobs j JOIN videos v ON j.video=v.id WHERE v.id=? AND v.course=? AND j.state='failed'",
+          b.video,
+          course.id,
+        ),
+        "只可重試失敗的影片",
+      );
+      run(
+        "UPDATE jobs SET state='queued',percent=0,error='' WHERE video=?",
+        b.video,
+      );
+      break;
+    case "correct": {
+      manage();
+      const s = one(
+        "SELECT s.* FROM segments s JOIN videos v ON s.video=v.id WHERE s.id=? AND v.course=?",
+        b.segment,
+        course.id,
+      );
+      check(s && s.text === b.original, "字幕已變更，請重新整理");
+      const text = clean(b.text, 1500);
+      run(
+        "UPDATE segments SET text=?,title=? WHERE id=?",
+        text,
+        s.text.startsWith(s.title) ? text.slice(0, 24) : s.title,
+        s.id,
+      );
+      run("DELETE FROM faqs WHERE course=?", course.id);
+      break;
+    }
+    case "video": {
+      manage();
+      check(
+        typeof b.src === "string" &&
+          /^(?:\/media\/[\da-f-]{36}|yt:[\w-]{11})$/.test(b.src),
+        "影片來源無效",
+      );
+      const uploaded = b.src.startsWith("/media/");
+      if (uploaded) media.finish(course.id, b.src);
+      const video = addVideo(course.id, b.title, b.src, b.segments);
+      if (uploaded && !b.segments.length)
+        run("INSERT INTO jobs(video,state) VALUES(?,'queued')", video);
+      else broadcast(course.id, "新增影片：" + b.title);
+      break;
+    }
     case "progress":
       check(
         student &&
@@ -368,6 +501,11 @@ function handle(space, b, semantic) {
       check(course && student);
       const q = clean(b.question, 100);
       const thread = clean(b.thread, 60);
+      if (thread.startsWith("line-"))
+        check(
+          line?.bound && thread === line.thread && course.id === line.course,
+          "請重新選擇 LINE 課程",
+        );
       const rows = all(
         "SELECT s.*,v.title AS lesson FROM segments s JOIN videos v ON v.id=s.video WHERE v.course=?",
         course.id,
@@ -409,24 +547,16 @@ function handle(space, b, semantic) {
           key,
           JSON.stringify(hits),
         );
-      if (
-        !hits.length &&
-        /^(那|它|這|再|舉|例子|為什麼|例如)/.test(q) &&
-        q.length <= 10
-      ) {
-        const previous = one(
-          "SELECT citations FROM questions WHERE course=? AND student=? AND thread=? ORDER BY id DESC LIMIT 1",
+      if (!fresh) {
+        const history = all(
+          "SELECT citations FROM questions WHERE course=? AND student=? AND thread=? AND citations!='[]' ORDER BY id DESC LIMIT 5",
           course.id,
           me.id,
           thread,
         );
-        const last = JSON.parse(previous?.citations || "[]")[0];
-        if (last && /例子|舉例|例如|再說|解釋一下|為什麼[？?]?$/.test(q))
-          hits = rows.filter((s) => s.id === last.id);
+        hits = followUp(q, hits, rows, history);
       }
-      const answer =
-        hits.map((s) => s.text).join("\n") ||
-        "課程資料不足以回答這個問題。請換個關鍵字試試。";
+      const answer = answerFrom(q, hits);
       run(
         "INSERT INTO questions(student,course,thread,question,answer,citations) VALUES(?,?,?,?,?,?)",
         me.id,
@@ -491,25 +621,48 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; object-src 'none'",
   );
   const url = req.url.split("?")[0];
-  if (url === "/api") {
+  const session = req.headers.cookie?.match(
+    /(?:^|; )ff=([a-f0-9-]{36})(?:;|$)/,
+  )?.[1];
+  if (url === "/api" || url === "/upload") {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");
     try {
+      const binary = url === "/upload";
       check(
         req.method === "POST" &&
-          req.headers["content-type"] === "application/json",
+          req.headers["content-type"] ===
+            (binary ? "application/octet-stream" : "application/json"),
       );
-      let data = "";
-      req.setEncoding("utf8");
+      const data = [];
+      let length = 0;
       for await (const part of req) {
-        data += part;
-        check(data.length <= 1500000, "字幕檔案過大");
+        length += part.length;
+        check(length <= (binary ? 4194304 : 1500000), "檔案分段過大");
+        data.push(part);
       }
-      const body = JSON.parse(data);
-      let space = req.headers.cookie?.match(
-        /(?:^|; )ff=([a-f0-9-]{36})(?:;|$)/,
-      )?.[1];
+      const body = binary
+        ? {
+            action: "part",
+            course: Number(req.headers["x-course"]),
+            token: req.headers["x-upload"],
+            offset: Number(req.headers["x-offset"]),
+            bytes: Buffer.concat(data),
+          }
+        : JSON.parse(Buffer.concat(data).toString());
+      check(binary || body.action !== "part");
+      let space = session;
+      const actor =
+        space && one("SELECT active FROM spaces WHERE id=?", space)?.active;
       const semantic = await findSemanticMatch(space, body);
+      if (body.action === "ask")
+        check(
+          actor &&
+            actor ===
+              one("SELECT active FROM spaces WHERE id=?", space)?.active,
+          "身分已變更，請重新整理",
+        );
+      if (body.action === "begin") media.cleanup();
       db.exec("BEGIN IMMEDIATE");
       if (!space || !one("SELECT 1 FROM spaces WHERE id=?", space)) {
         check(body.action === "state", "請重新整理頁面");
@@ -525,7 +678,11 @@ const server = createServer(async (req, res) => {
       const result = handle(space, body, semantic);
       db.exec("COMMIT");
       res.end(JSON.stringify(result));
+      if (["retry", "video"].includes(body.action))
+        setImmediate(media.processNext);
+      if (["remove", "discard"].includes(body.action)) media.cleanup();
     } catch (e) {
+      if (res.writableEnded) return;
       if (db.isTransaction) db.exec("ROLLBACK");
       res.statusCode = 400;
       res.end(
@@ -537,20 +694,26 @@ const server = createServer(async (req, res) => {
     return;
   }
   const name = url === "/" ? "index.html" : url.slice(1);
-  if (
-    !/^[\w-]+\.(html|css|js|jpg|mp4)$/.test(name) ||
-    !statSync("public/" + name, { throwIfNoEntry: false })
-  ) {
+  const privateVideo = /^\/media\/[a-f0-9-]{36}$/.test(url);
+  const path = privateVideo
+    ? session && media.path(session, url)
+    : /^[\w-]+\.(html|css|js|jpg|mp4)$/.test(name)
+      ? "public/" + name
+      : null;
+  if (!path || !statSync(path, { throwIfNoEntry: false })) {
     res.writeHead(404).end();
     return;
   }
-  const path = "public/" + name;
+  if (privateVideo) res.setHeader("Cache-Control", "private, no-store");
   const size = statSync(path).size;
   const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
   const start = Number(range?.[1] || 0);
   const end = Math.min(size - 1, Number(range?.[2] || size - 1));
   if (start > end) return res.writeHead(416).end();
-  res.setHeader("Content-Type", types[name.split(".")[1]]);
+  res.setHeader(
+    "Content-Type",
+    privateVideo ? "video/mp4" : types[name.split(".")[1]],
+  );
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("Content-Length", end - start + 1);
   if (range)
@@ -559,10 +722,12 @@ const server = createServer(async (req, res) => {
     });
   if (req.method === "HEAD") return res.end();
   const stream = createReadStream(path, { start, end });
+  stream.on("error", () => res.destroy());
   res.on("close", () => stream.destroy());
   stream.pipe(res);
 });
 run("DELETE FROM spaces WHERE touched < unixepoch()-604800");
+const media = mediaService({ db, one, run, all, check, insertSegments });
 server.listen(
   Number(process.env.PORT || 4317),
   process.env.HOST || "127.0.0.1",

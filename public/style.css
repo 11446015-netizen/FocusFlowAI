@@ -646,3 +646,118 @@ label {
     margin: 0 12px 12px;
   }
 }
+.mediaRow {
+  display: grid;
+  gap: 6px;
+}
+.mediaRow .actions {
+  justify-content: flex-end;
+}
+.job,
+.ready {
+  font-size: 13px;
+  color: #307961;
+}
+progress {
+  width: 100%;
+  accent-color: var(--p);
+}
+.linePhone {
+  width: min(100%, 560px);
+  height: clamp(440px, calc(100dvh - 175px), 800px);
+  margin: 26px auto;
+  display: flex;
+  flex-direction: column;
+  background: #b7cbe1;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px #19274a16;
+}
+.lineTitle,
+#lineAsk,
+.quick {
+  display: flex;
+  align-items: center;
+  background: white;
+  gap: 8px;
+  padding: 14px 18px;
+  justify-content: space-between;
+}
+.lineTitle strong {
+  font-size: 18px;
+}
+.lineTitle button {
+  font-size: 13px;
+  color: var(--muted);
+}
+#lineMessages {
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+}
+#lineMessages .question {
+  background: #97ec76;
+  color: #142a22;
+}
+#lineMessages .answer > div {
+  background: white;
+  border-radius: 4px 16px 16px;
+  padding: 13px;
+  max-width: 88%;
+  font-size: 14px;
+}
+#lineMessages .answer > svg {
+  color: white;
+}
+.bind,
+.binding {
+  text-align: center;
+  letter-spacing: 1px;
+  color: white;
+  background: #107549;
+}
+.binding {
+  font-size: 26px;
+  border-radius: 10px;
+  letter-spacing: 6px;
+}
+.quick {
+  justify-content: flex-start;
+  padding-bottom: 0;
+  font-size: 13px;
+}
+.quick button {
+  color: #116345;
+  background: #e4f6ee;
+}
+#lineAsk button {
+  color: #14784a;
+}
+@media (max-width: 1150px) {
+  nav {
+    gap: 5px;
+  }
+  .wrap {
+    gap: 12px;
+  }
+}
+@media (max-width: 550px) {
+  nav button {
+    font-size: 13px;
+  }
+  nav button svg {
+    display: none;
+  }
+  .linePhone {
+    margin: 12px auto;
+  }
+  .lineTitle {
+    padding: 12px;
+  }
+  .mediaRow button {
+    font-size: 13px;
+  }
+}

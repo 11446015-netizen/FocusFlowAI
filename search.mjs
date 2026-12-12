@@ -38,7 +38,7 @@ function terms(text) {
   );
 }
 
-export function retrieve(rows, question) {
+function scoreSegments(rows, question) {
   const query = terms(question);
   const documents = rows.map((row) => ({
     row,
@@ -65,6 +65,18 @@ export function retrieve(rows, question) {
       (m) => m.score > 0 && (m.hits.length || m.score >= 4 || query.size === 1),
     )
     .sort((a, b) => b.score - a.score);
+  return matches;
+}
+
+export function candidates(rows, question) {
+  if (rows.length <= 80) return rows;
+  return scoreSegments(rows, question)
+    .slice(0, 32)
+    .map((match) => match.row);
+}
+
+export function retrieve(rows, question) {
+  const matches = scoreSegments(rows, question);
   const first = matches[0];
   if (!first) return [];
   const second = matches.find(

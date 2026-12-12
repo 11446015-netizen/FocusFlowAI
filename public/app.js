@@ -54,7 +54,10 @@ async function load() {
   admin = state.me.role === "管理員";
   course = state.courses.find((c) => c.id === course?.id) || state.courses[0];
   video = course?.videos.find((v) => v.id === video?.id) || course?.videos[0];
-  if (!thread) thread = course?.questions.at(-1)?.thread || uid();
+  if (!thread)
+    thread =
+      course?.questions.findLast((q) => !q.thread.startsWith("line-"))
+        ?.thread || uid();
   if (!student && page === "學習室") page = "課程管理";
   if (student && !video && page === "學習室") page = "我的課程";
 }
@@ -104,6 +107,7 @@ function header() {
         我的課程: "library",
         短影音: "clapperboard",
         收藏: "bookmark",
+        LINE: "messages-square",
       }
     : {
         課程管理: "library",
@@ -128,6 +132,10 @@ function render(deferVideo = false) {
   if (objectURL) {
     URL.revokeObjectURL(objectURL);
     objectURL = null;
+  }
+  if (page === "LINE" && student) {
+    renderLine();
+    return;
   }
   if (page === "學習室" && video) {
     $("main").innerHTML =
@@ -215,7 +223,7 @@ async function stage(start = video.position || 0, autoplay = false) {
     if (!node.isConnected) return;
     src = objectURL = URL.createObjectURL(file);
   }
-  node.innerHTML = `<video controls playsinline preload="metadata" ${src.startsWith("/") ? 'poster="' + src.replace("mp4", "jpg") + '"' : ""} src="${src}"></video><button id="bigPlay" data-action="start" aria-label="播放影片">▶</button>`;
+  node.innerHTML = `<video controls playsinline preload="metadata" ${src.endsWith(".mp4") ? 'poster="' + src.replace("mp4", "jpg") + '"' : ""} src="${src}"></video><button id="bigPlay" data-action="start" aria-label="播放影片">▶</button>`;
   const el = node.querySelector("video");
   const track = el.addTextTrack("captions", "繁體中文", "zh-TW");
   for (const s of video.segments)
@@ -259,6 +267,27 @@ function save() {
     saved: video.saved,
   }).catch(showError);
 }
+function bubbles(rows, scope) {
+  return rows
+    .map(
+      (q) =>
+        `<div class="question">${esc(q.question)}</div><div class="answer">${icon("sparkles")}<div>${esc(q.answer)}${JSON.parse(
+          q.citations,
+        )
+          .map((s) =>
+            scope.videos.some((v) => v.id === s.video)
+              ? btn(
+                  "seek:" + s.video + ":" + s.start,
+                  time(s.start) + " · " + s.lesson + " / " + s.title,
+                  "circle-play",
+                  "citation",
+                )
+              : empty("來源已移除"),
+          )
+          .join("")}</div></div>`,
+    )
+    .join("");
+}
 function chat() {
   const rows = course.questions.filter((q) => q.thread === thread);
   const suggestions = video.segments.slice(
@@ -266,25 +295,7 @@ function chat() {
     video.src === "/0.mp4" ? 5 : 3,
   );
   $("#messages").innerHTML = rows.length
-    ? rows
-        .map(
-          (q) =>
-            `<div class="question">${esc(q.question)}</div><div class="answer">${icon("sparkles")}<div>${esc(q.answer)}${JSON.parse(
-              q.citations,
-            )
-              .map((s) =>
-                course.videos.some((v) => v.id === s.video)
-                  ? btn(
-                      "seek:" + s.video + ":" + s.start,
-                      time(s.start) + "  " + s.title,
-                      "circle-play",
-                      "citation",
-                    )
-                  : empty("來源已移除"),
-              )
-              .join("")}</div></div>`,
-        )
-        .join("")
+    ? bubbles(rows, course)
     : `<div class="welcome"><div class="orb">${icon("sparkles")}</div><h2>想了解哪個觀念？</h2><p>問我課程內容，點選回答中的時間戳，<br>就能回到影片裡的講解。</p></div>
  <div class="suggestions">${suggestions.length ? "<small>試著問問</small>" : ""}${suggestions.map((s) => btn("suggest:" + s.id, { 主鍵的作用: "主鍵和外鍵有什麼差別？", 外鍵與參照完整性: "外鍵如何維護參照完整性？", 多對多關係: "如何設計多對多關係？" }[s.title] || "請解釋" + s.title + "？", "message-circle")).join("")}</div>`;
   if (rows.length) $("#messages").scrollTop = $("#messages").scrollHeight;
@@ -379,8 +390,8 @@ function other() {
  ${
    student
      ? `<p>已完成 ${c.videos.filter((v) => v.done).length} / ${c.videos.length}</p>${c.videos.length ? btn("play:" + (c.videos.find((v) => !v.done) || c.videos[0]).id, "進入課程", "play", "primary") : "等待教師加入影片"}`
-     : `<div class="actions">${btn("course:" + c.id, "編輯", "pencil")}${btn("roster:" + c.id, "名單 (" + c.roster.length + ")", "users")}${btn("upload:" + c.id, "加入影片", "upload", "tint")}${btn("faq:" + c.id, "常見問題", "messages-square")}${btn("remove:" + c.id, "", "trash-2", "", "刪除課程")}</div>
- ${c.videos.map((v) => `<div class="row line"><span>${esc(v.title)}<small>${v.segments.length} 段字幕 · ${v.completed} 人完成</small></span>${v.segments.length ? btn("script:" + v.id, "製作短片") : ""}${btn("remove:" + c.id + ":" + v.id, "", "trash-2", "", "刪除影片")}</div>`).join("")}`
+     : `<div class="actions">${btn("course:" + c.id, "編輯", "pencil")}${btn("roster:" + c.id, "名單 (" + c.roster.length + ")", "users")}${btn("upload:" + c.id, "加入影片", "upload", "tint")}${c.status === "已發布" ? btn("invite:" + c.id, "分享課程", "send") : ""}${btn("faq:" + c.id, "常見問題", "messages-square")}${btn("remove:" + c.id, "", "trash-2", "", "刪除課程")}</div>
+ ${c.videos.map((v) => `<div class="line mediaRow"><span>${esc(v.title)}<small>${v.segments.length} 段字幕 · ${v.completed} 人完成</small></span>${jobView(v)}<div class="actions">${v.segments.length ? btn("proof:" + v.id, "校稿", "file-text") : ""}${v.segments.length ? btn("script:" + v.id, "製作短片") : ""}${btn("remove:" + c.id + ":" + v.id, "", "trash-2", "", "刪除影片")}</div></div>`).join("")}`
  }`),
       )
       .join("") || empty("目前沒有可用的課程")
@@ -418,7 +429,7 @@ function upload(id) {
   modal(
     "加入影片",
     input("title", "影片名稱（留空使用檔名）", "", "text", false) +
-      '<small>一次最多 10 支影片，批次匯入請搭配同檔名字幕。本機影片保存在這個瀏覽器，字幕用於課程問答。</small><label>本機影片<input type="file" name="file" accept="video/*" multiple></label>' +
+      '<small>一次最多 10 支影片，批次匯入請搭配同檔名字幕。MP4 會上傳至教室主機。留空字幕時自動辨識中文語音。YouTube 請另附字幕。</small><label>本機影片<input type="file" name="file" accept=".mp4,video/mp4" multiple></label>' +
       input("link", "或使用 YouTube 連結", "", "url", false) +
       '<label>字幕檔（選填）<input type="file" name="subtitle" accept=".srt,.vtt" multiple></label><small id="batch"></small>',
     async (f) => {
@@ -432,6 +443,7 @@ function upload(id) {
       if (files.length && f.link) throw Error("請一次選擇一種來源");
       if (!files.length) files.push(null);
       const failed = [];
+      const batch = $("#batch");
       for (const [index, file] of files.entries()) {
         const title =
           files.length === 1 && f.title
@@ -443,18 +455,44 @@ function upload(id) {
           files.length === 1
             ? subtitles[0]
             : subtitles.find((sub) => stem(sub) === stem(file));
-        $("#batch").textContent =
-          "匯入中 " + (index + 1) + " / " + files.length;
+        batch.textContent = "匯入中 " + (index + 1) + " / " + files.length;
         let src;
         try {
-          if (!subtitle && subtitles.length) throw Error("缺少同名字幕");
           const segments = subtitle
             ? parseSubtitles(await subtitle.text())
             : [];
           if (file) {
             if (file.size > 500 * 1024 * 1024) throw Error("每支上限 500 MB");
-            src = "local:" + uid();
-            await storeVideo(src, file);
+            const { token } = await api("begin", {
+              course: id,
+              size: file.size,
+            });
+            src = "/media/" + token;
+            const chunk = 4 * 1024 * 1024;
+            for (let offset = 0; offset < file.size; offset += chunk) {
+              const res = await fetch("/upload", {
+                method: "POST",
+                headers: {
+                  "content-type": "application/octet-stream",
+                  "x-upload": token,
+                  "x-course": String(id),
+                  "x-offset": String(offset),
+                },
+                body: file.slice(offset, offset + chunk),
+              });
+              if (!res.ok) throw Error((await res.json()).error);
+              batch.textContent =
+                "上傳 " +
+                (index + 1) +
+                " / " +
+                files.length +
+                " · " +
+                Math.min(
+                  100,
+                  Math.floor(((offset + chunk) * 100) / file.size),
+                ) +
+                "%";
+            }
           } else {
             const match = f.link.match(
               /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/))([\w-]{11})/,
@@ -464,12 +502,26 @@ function upload(id) {
           }
           await api("video", { course: id, title, src, segments });
         } catch (error) {
-          if (src?.startsWith("local:")) await storeVideo(src, null);
+          if (src?.startsWith("/media/"))
+            await api("discard", { course: id, token: src.slice(7) }).catch(
+              () => {},
+            );
           failed.push(title + "：" + error.message);
         }
       }
       await refresh();
+      if (!batch.isConnected || !dialog.open) {
+        toast(
+          "已匯入 " +
+            (files.length - failed.length) +
+            " 支，失敗 " +
+            failed.length +
+            " 支",
+        );
+        return;
+      }
       if (failed.length) {
+        batch.textContent = "";
         dialog.querySelector("[name=file]").value = "";
         throw Error(
           "成功 " +
@@ -491,6 +543,93 @@ async function act(button) {
   const parent = state.courses.find((c) => c.videos.some((v) => v.id === id));
   const v = parent?.videos.find((v) => v.id === id);
   switch (action) {
+    case "invite": {
+      const result = await api("invite", { course: id });
+      const link = location.origin + "/#class=" + result.token;
+      modal(
+        "分享已發布課程",
+        '<p>用另一台裝置開啟連結，即可用學生身分加入。持有連結的人都能加入這門課，停用後已加入的學生仍可繼續學習。</p><input readonly id="shareLink" value="' +
+          esc(link) +
+          '">' +
+          btn("copy", "複製連結", "send", "primary") +
+          btn("cancelInvite:" + id, "停用連結", "x"),
+      );
+      break;
+    }
+    case "copy":
+      $("#shareLink").select();
+      await navigator.clipboard.writeText($("#shareLink").value);
+      button.textContent = "已複製";
+      break;
+    case "cancelInvite":
+      await mutate("cancelInvite", { course: id }, "連結已停用");
+      break;
+    case "retry":
+      await mutate("retry", { course: parent.id, video: id }, "已重新排程");
+      break;
+    case "proof":
+      modal(
+        "逐字稿校對",
+        v.segments
+          .map((s) =>
+            btn(
+              "editText:" + id + ":" + s.id,
+              time(s.start) + "  " + s.text,
+              "pencil",
+              "outline",
+            ),
+          )
+          .join(""),
+      );
+      break;
+    case "editText": {
+      const segment = v.segments.find((s) => s.id === Number(extra));
+      modal(
+        "校對 · " + time(segment.start),
+        area("text", "字幕文字", segment.text, 1500),
+        (f) =>
+          mutate(
+            "correct",
+            {
+              ...f,
+              course: parent.id,
+              segment: segment.id,
+              original: segment.text,
+            },
+            "字幕已更新，後續提問會使用新內容",
+          ),
+      );
+      break;
+    }
+    case "lineCode": {
+      const { code } = await api("lineCode");
+      modal(
+        "模擬 LINE 綁定",
+        '<p>一次性綁定碼，10 分鐘內有效</p><strong class="binding">' +
+          code +
+          "</strong>" +
+          input("code", "輸入上方六位數字") +
+          btn("fillCode:" + code, "模擬貼上綁定碼", "clipboard-list", "tint"),
+        (f) => mutate("bind", f, "已模擬綁定"),
+        "確認綁定",
+      );
+      break;
+    }
+    case "fillCode":
+      dialog.querySelector("input").value = key;
+      break;
+    case "unbind":
+      await mutate("unbind", {}, "已解除模擬綁定");
+      break;
+    case "lineNew":
+      await mutate("lineCourse", { course: state.line.course }, "已建立新對話");
+      break;
+    case "lineSelect":
+      selectLineCourse();
+      break;
+    case "lineCourse":
+      await mutate("lineCourse", { course: id }, "已切換課程");
+      break;
     case "close":
       dialog.close();
       break;
@@ -516,7 +655,10 @@ async function act(button) {
     case "seek": {
       if (!v) throw Error("影片已移除");
       const same = video === v && page === "學習室" && $("video");
-      if (course !== parent) thread = parent.questions.at(-1)?.thread || uid();
+      if (course !== parent)
+        thread =
+          parent.questions.findLast((q) => !q.thread.startsWith("line-"))
+            ?.thread || uid();
       course = parent;
       video = v;
       page = "學習室";
@@ -543,7 +685,9 @@ async function act(button) {
       break;
     case "history": {
       const first = new Map();
-      for (const q of course.questions)
+      for (const q of course.questions.filter(
+        (q) => !q.thread.startsWith("line-"),
+      ))
         if (!first.has(q.thread)) first.set(q.thread, q);
       modal(
         "對話紀錄",
@@ -650,11 +794,11 @@ async function act(button) {
     case "roster":
       modal(
         "修課名單",
-        state.members
+        [...state.members, ...c.guests]
           .filter((u) => c.roster.includes(u.id))
           .map(
             (u) =>
-              `<div class="row">${esc(u.email)}${btn("revoke:" + id + ":" + u.id, "撤銷")}</div>`,
+              `<div class="row">${esc(u.email || u.name + " · 訪客 " + u.id)}${btn("revoke:" + id + ":" + u.id, "撤銷")}</div>`,
           )
           .join("") +
           area("emails", "學生 Email（可貼上多行示範信箱）", "", 10000),
@@ -747,6 +891,156 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("[data-action]");
   if (button) act(button).catch(showError);
 });
-refresh().catch((error) => {
+async function start() {
+  await load();
+  const token = location.hash.match(/^#class=([a-f0-9-]{36})$/)?.[1];
+  if (token) {
+    try {
+      const result = await api("join", { token });
+      course = { id: result.id };
+      video = thread = null;
+      page = "學習室";
+      await load();
+      history.replaceState(null, "", location.pathname);
+      toast("已加入 " + course.title);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+  render();
+}
+start().catch((error) => {
   $("main").textContent = "載入失敗，請重新整理。" + error.message;
 });
+
+function jobView(v) {
+  const job = v.job;
+  if (!job)
+    return v.src.startsWith("yt:") && !v.segments.length
+      ? "<small>尚無字幕，僅可播放</small>"
+      : "";
+  if (job.state === "failed")
+    return (
+      '<p class="error">' +
+      esc(job.error) +
+      "</p>" +
+      btn("retry:" + v.id, "重新轉錄", "repeat-2", "outline")
+    );
+  if (job.state === "completed") return '<small class="ready">轉錄完成</small>';
+  const label =
+    job.state === "queued"
+      ? "等待處理"
+      : job.percent < 5
+        ? "載入語音模型"
+        : job.percent >= 97
+          ? "儲存字幕"
+          : "語音轉文字";
+  return (
+    '<div class="job">' +
+    label +
+    " · " +
+    job.percent +
+    '%<progress max="100" value="' +
+    job.percent +
+    '"></progress></div>'
+  );
+}
+let polling = false;
+setInterval(async () => {
+  if (
+    polling ||
+    dialog.open ||
+    !state ||
+    document.hidden ||
+    !["課程管理", "學習室", "我的課程"].includes(page)
+  )
+    return;
+  const pending = state.courses
+    .flatMap((c) => c.videos)
+    .some((v) => ["queued", "processing"].includes(v.job?.state));
+  if (!pending) return;
+  polling = true;
+  try {
+    const previous = page;
+    const oldVideo = video?.id;
+    const oldCount = video?.segments.length;
+    await load();
+    if (previous !== page || dialog.open) return;
+    if (page !== "學習室") render();
+    else if (oldVideo === video?.id && oldCount !== video.segments.length) {
+      const player = $("video");
+      const track = player?.textTracks[0];
+      if (track)
+        for (const s of video.segments)
+          track.addCue(new VTTCue(s.start, s.end, s.text));
+      list();
+      chat();
+      header();
+      toast("字幕已就緒");
+    }
+  } catch (error) {
+    showError(error);
+  } finally {
+    polling = false;
+  }
+}, 3000);
+function selectLineCourse() {
+  modal(
+    "切換課程",
+    state.courses
+      .map((c) =>
+        btn(
+          "lineCourse:" + c.id,
+          c.title + " · " + c.videos.length + " 堂",
+          "book-open",
+          "outline",
+        ),
+      )
+      .join("") || empty("目前沒有已發布的修課課程"),
+  );
+}
+function renderLine() {
+  const scope = state.courses.find((c) => c.id === state.line?.course);
+  const bound = !!state.line;
+  const rows =
+    scope?.questions.filter((q) => q.thread === state.line.thread) || [];
+  const intro = bound
+    ? "已綁定 " +
+      esc(state.me.name) +
+      "。選擇課程後就能提問，也可以輸入「切換課程」。"
+    : "這是 LINE 模擬聊天室。綁定示範帳號後，就可以用課程字幕提問。";
+  $("main").innerHTML = `<section class="linePhone">
+ <div class="lineTitle"><div><strong>FocusFlow 助教</strong><small>LINE 模擬 · ${esc(scope?.title || "課程問答")}</small></div>${bound ? btn("unbind", "解除綁定") : ""}</div>
+ <div id="lineMessages" aria-live="polite"><div class="answer"><div>${intro}</div></div>
+ ${scope ? bubbles(rows, scope) : btn(bound ? "lineSelect" : "lineCode", bound ? "選擇課程" : "模擬綁定", "messages-square", "bind")}</div>
+ ${scope ? `<div class="quick">${btn("lineSelect", "切換課程", "repeat-2")}${btn("lineNew", "新對話", "plus")}</div><form id="lineAsk"><input required maxlength="100" placeholder="輸入課程問題…" aria-label="LINE 提問"><button aria-label="送出訊息">${icon("send")}</button></form>` : ""}
+ </section>`;
+  const log = $("#lineMessages");
+  log.scrollTop = log.scrollHeight;
+  if (!scope) return;
+  $("#lineAsk").onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $("#lineAsk input");
+    const question = box.value.trim();
+    if (!question || box.disabled) return;
+    if (question === "切換課程") {
+      box.value = "";
+      selectLineCourse();
+      return;
+    }
+    box.disabled = true;
+    try {
+      await api("ask", {
+        course: scope.id,
+        thread: state.line.thread,
+        question,
+      });
+      await load();
+      if (page === "LINE") renderLine();
+    } catch (error) {
+      showError(error);
+    } finally {
+      box.disabled = false;
+    }
+  };
+}
