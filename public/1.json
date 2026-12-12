@@ -1,0 +1,30 @@
+[
+  {
+    "title": "SQL 查詢基礎",
+    "text": "查詢時用 SELECT 指定要看的欄位，用 FROM 指定來源資料表。例如從學生表取得姓名，就只需要選取姓名欄。",
+    "tags": "查詢 select from sql 選取",
+    "start": 0,
+    "end": 12.4
+  },
+  {
+    "title": "篩選與排序",
+    "text": "WHERE 篩選符合條件的資料列，例如只留下分數達六十分的紀錄。ORDER BY 控制排列順序，加上 DESC 可由高到低排序。",
+    "tags": "篩選 排序 where order by desc 條件",
+    "start": 12.4,
+    "end": 25.5
+  },
+  {
+    "title": "資料表連接",
+    "text": "INNER JOIN 依照指定條件配對兩張表，只保留雙方都符合的紀錄。例如用學號連接學生表與選課表，就能找出選課學生的姓名。",
+    "tags": "join inner 連接 合併 聯結 結合",
+    "start": 25.5,
+    "end": 39.8
+  },
+  {
+    "title": "分組與計數",
+    "text": "使用 GROUP BY 按照課號分組，再用 COUNT 計算每組的筆數，就能統計每門課的人數。HAVING 可以進一步篩選分組結果。",
+    "tags": "統計 分組 計數 count group by having 人數",
+    "start": 39.8,
+    "end": 52.8
+  }
+]
