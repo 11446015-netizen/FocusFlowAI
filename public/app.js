@@ -126,7 +126,13 @@ async function enterRoom() {
   }
   await load();
   await joinInvite();
+  if (!state.guest) stayHere();
   await refresh();
+}
+// Reloading or going back returns to the page shown after signing in or joining.
+function stayHere() {
+  history.replaceState({ page }, "");
+  sessionStorage.setItem("page", page);
 }
 // A shared link waits here until someone is signed in.
 async function joinInvite() {
@@ -216,7 +222,7 @@ function studentLessons(c) {
   if (!c.videos.length) return empty("等待教師加入影片");
   const next = c.videos.find((v) => !v.done);
   const completed = c.videos.filter((v) => v.done).length;
-  return `<div class="row"><p>已完成 ${completed} / ${c.videos.length}</p>
+  return `<div class="row enter"><p>已完成 ${completed} / ${c.videos.length}</p>
     ${btn("play:" + (next || c.videos[0]).id + ":" + c.id, next ? "進入課程" : "複習第一堂", "play", "primary")}${btn("askLine:" + c.id, "詢問助教", "messages-square", "outline")}
     </div>${lessonChoices(c)}`;
 }
@@ -1443,7 +1449,7 @@ async function start() {
     return render();
   }
   if (!state.guest) {
-    history.replaceState({ page }, "");
+    stayHere();
     await fetchPage();
   }
   render();

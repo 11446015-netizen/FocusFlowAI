@@ -234,6 +234,8 @@ step("手機：分享連結加入、觀看、提問、LINE", async () => {
   await phone.shot("掃碼進站");
   await phone.locator(".demo button").tap();
   await phone.locator("#stage video").waitFor();
+  await phone.reload();
+  await phone.locator("#stage video").waitFor();
   await phone.shot("分享加入");
   await phone.locator(".suggestions button").first().tap();
   await phone.locator(".citation").first().waitFor();

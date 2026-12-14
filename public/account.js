@@ -62,7 +62,7 @@ export function authPage(view, { identities, invited }, done) {
   };
   const v = views[view];
   $("main").innerHTML =
-    `<section class="auth">${card(`<h1>${v.title}</h1>${invited && view !== "admin" ? `<p class="invited">登入後會加入「${esc(invited)}」</p>` : ""}<form id="auth">${v.body}<p class="error" role="alert"></p><button class="primary">${v.label}</button></form><div class="links">${v.links}</div>${view === "admin" ? "" : demo}`)}</section>`;
+    `<section class="auth">${card(`<h1>${v.title}</h1>${invited && view !== "admin" ? `<p class="invited">${view === "register" ? "註冊" : "登入"}後會加入「${esc(invited)}」</p>` : ""}<form id="auth">${v.body}<p class="error" role="alert"></p><button class="primary">${v.label}</button></form><div class="links">${v.links}</div>${view === "admin" ? "" : demo}`)}</section>`;
   $("#auth").onsubmit = async (e) => {
     e.preventDefault();
     const button = e.submitter;
