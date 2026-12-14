@@ -139,7 +139,7 @@ function render(deferVideo = false) {
   }
   if (page === "學習室" && video) {
     $("main").innerHTML =
-      `<div class="crumb">${btn("page:我的課程", "我的課程")}${icon("chevron-right")}${esc(course.title)}${icon("chevron-right")}<span>第 ${course.videos.indexOf(video) + 1} 堂</span></div>
+      `<div class="crumb">${btn("page:我的課程", "我的課程")}${icon("chevron-right")}<span>${esc(course.title)}</span>${icon("chevron-right")}<button class="lessonPicker" data-action="lessons" title="切換堂次">第 ${course.videos.indexOf(video) + 1} 堂 ${icon("chevron-down")}</button></div>
  <div class="workspace"><section class="learn"><div id="stage"></div>
  <div class="row lesson"><h1>${esc(video.title)}</h1>${btn("save", video.saved ? "已收藏" : "收藏", "bookmark", video.saved ? "tint" : "outline")}</div>
  <div class="progress">${icon("graduation-cap")}${esc(course.title)}<div class="meter"><i></i></div><span></span></div>
@@ -162,6 +162,23 @@ function render(deferVideo = false) {
     $("main").innerHTML =
       `<div class="row heading"><h1>${page}</h1>${page === "課程管理" ? btn("course", "新增課程", "plus", "primary") : ""}</div><section class="grid">${other()}</section>`;
   }
+}
+function studentLessons(c) {
+  if (!c.videos.length) return empty("等待教師加入影片");
+  const next = c.videos.find((v) => !v.done);
+  const completed = c.videos.filter((v) => v.done).length;
+  return `<div class="row"><p>已完成 ${completed} / ${c.videos.length}</p>
+    ${btn("play:" + (next || c.videos[0]).id, next ? "進入課程" : "複習第一堂", "play", "primary")}
+    </div>${lessonChoices(c)}`;
+}
+function lessonChoices(c, current = null) {
+  return c.videos.map((v, i) => {
+    const status = v.done ? "已完成" : v.position > 0 ? "學習中" : "未開始";
+    return `<button type="button" class="lessonChoice" data-action="play:${v.id}" ${v === current ? 'aria-current="true"' : ""}>
+      <span>第 ${i + 1} 堂</span><strong>${esc(v.title)}</strong>
+      <small>${status}</small>${icon(v.done ? "circle-check" : "circle-play")}
+    </button>`;
+  }).join("");
 }
 function list() {
   $("#list").innerHTML =
@@ -389,7 +406,7 @@ function other() {
         card(`<small>${esc(c.status)} · ${c.videos.length} 堂課</small><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p>
  ${
    student
-     ? `<p>已完成 ${c.videos.filter((v) => v.done).length} / ${c.videos.length}</p>${c.videos.length ? btn("play:" + (c.videos.find((v) => !v.done) || c.videos[0]).id, "進入課程", "play", "primary") : "等待教師加入影片"}`
+     ? studentLessons(c)
      : `<div class="actions">${btn("course:" + c.id, "編輯", "pencil")}${btn("roster:" + c.id, "名單 (" + c.roster.length + ")", "users")}${btn("upload:" + c.id, "加入影片", "upload", "tint")}${c.status === "已發布" ? btn("invite:" + c.id, "分享課程", "send") : ""}${btn("faq:" + c.id, "常見問題", "messages-square")}${btn("remove:" + c.id, "", "trash-2", "", "刪除課程")}</div>
  ${c.videos.map((v) => `<div class="line mediaRow"><span>${esc(v.title)}<small>${v.segments.length} 段字幕 · ${v.completed} 人完成</small></span>${jobView(v)}<div class="actions">${v.segments.length ? btn("proof:" + v.id, "校稿", "file-text") : ""}${v.segments.length ? btn("script:" + v.id, "製作短片") : ""}${btn("remove:" + c.id + ":" + v.id, "", "trash-2", "", "刪除影片")}</div></div>`).join("")}`
  }`),
@@ -650,10 +667,14 @@ async function act(button) {
       button.className = video.saved ? "tint" : "outline";
       button.innerHTML = icon("bookmark") + (video.saved ? "已收藏" : "收藏");
       break;
+    case "lessons":
+      modal("切換堂次", lessonChoices(course, video));
+      break;
     case "play":
     case "clip":
     case "seek": {
       if (!v) throw Error("影片已移除");
+      if (dialog.open) dialog.close();
       const same = video === v && page === "學習室" && $("video");
       if (course !== parent)
         thread =

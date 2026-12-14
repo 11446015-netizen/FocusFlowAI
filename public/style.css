@@ -184,8 +184,32 @@ small {
   font-weight: 400;
 }
 .crumb span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: #403e58;
   font-weight: 600;
+}
+.crumb button { flex-shrink: 0; }
+.crumb .lessonPicker {
+  padding: 6px 10px;
+  color: var(--p);
+  background: var(--soft);
+  font-weight: 600;
+}
+.lessonChoice {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0,1fr) auto auto;
+  text-align: left;
+  border: 1px solid var(--line);
+  padding: 13px 10px;
+}
+.lessonChoice span,.lessonChoice svg { color: var(--p); }
+.lessonChoice span { font-size: 13px; }
+.lessonChoice[aria-current="true"],.lessonChoice:hover {
+  border-color: var(--p);
+  background: var(--soft);
 }
 .crumb svg {
   width: 15px;
