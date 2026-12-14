@@ -55,6 +55,9 @@ let desk, phone;
 
 step("學生首頁、續看、提問與引用跳轉", async () => {
   await desk.goto(base);
+  await desk.locator("h1", { hasText: "登入 FocusFlow" }).waitFor();
+  await desk.shot("第一次進站");
+  await desk.locator(".demo button", { hasText: "學生 · " }).click();
   await desk.locator(".resume").waitFor();
   await desk.shot("學生總覽");
   await desk.locator(".resume .primary").click();
@@ -226,6 +229,10 @@ step("手機：分享連結加入、觀看、提問、LINE", async () => {
   link = await desk.inputValue("#shareLink");
   await desk.tap("close");
   await phone.goto(link);
+  await phone.locator(".invited", { hasText: "資料庫系統" }).waitFor();
+  assert.equal(await phone.locator(".demo button").count(), 1, "分享連結只能用學生身分加入");
+  await phone.shot("掃碼進站");
+  await phone.locator(".demo button").tap();
   await phone.locator("#stage video").waitFor();
   await phone.shot("分享加入");
   await phone.locator(".suggestions button").first().tap();

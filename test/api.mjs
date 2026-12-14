@@ -74,8 +74,13 @@ const a = new Browser(),
   b = new Browser();
 let course, state;
 
-step("新瀏覽器直接進入示範教室", async () => {
-  state = await a.do("state");
+step("第一次進站先看到登入畫面，再選示範身分", async () => {
+  const first = await a.do("state");
+  assert.equal(first.guest, true);
+  assert.equal(first.me, undefined, "登入前沒有任何人的資料");
+  assert.equal(first.identities.length, 3);
+  await a.fails(/請先登入/, "dashboard");
+  state = await a.as("學生");
   assert.equal(state.me.role, "學生");
   assert.equal(state.me.space, undefined);
   assert.equal(state.members.length, 0, "學生看不到其他人的資料");
@@ -338,6 +343,11 @@ step("分享連結加入", async () => {
   await a.as("教師");
   const { token, qr } = await a.do("invite", { course, origin: "https://example.test" });
   assert.match(qr, /^<svg/);
+  const guest = new Browser();
+  assert.equal((await guest.do("state", { invite: token })).invited, "資料庫系統");
+  assert.equal((await guest.do("state", { invite: "x" })).invited, undefined);
+  await guest.fails(/請先登入/, "join", { token });
+  await b.as("學生");
   await b.do("join", { token });
   assert.ok((await b.do("state")).courses.some((c) => c.id === course));
 });

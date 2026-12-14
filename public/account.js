@@ -3,8 +3,10 @@ import { $, api, area, badge, btn, card, checkbox, empty, esc, icon, input, moda
 const secret = (name, label, auto) =>
   input(name, label, "", "password", true, `minlength="8" autocomplete="${auto}"`);
 
-export function authPage(view, identities, done) {
-  const demo = `<div class="demo"><small>快速體驗，不需密碼</small><div class="chips">${identities.map((u) => btn("switch:" + u.id, u.role + " · " + u.name, "user-round", "outline")).join("")}</div></div>`;
+export function authPage(view, { identities, invited }, done) {
+  // A shared course can only be joined by students.
+  const choices = invited ? identities.filter((u) => u.role === "學生") : identities;
+  const demo = `<div class="demo"><small>快速體驗，不需密碼</small><div class="chips">${choices.map((u) => btn("switch:" + u.id, u.role + " · " + u.name, "user-round", invited ? "tint" : "outline")).join("")}</div></div>`;
   const views = {
     login: {
       title: "登入 FocusFlow",
@@ -60,7 +62,7 @@ export function authPage(view, identities, done) {
   };
   const v = views[view];
   $("main").innerHTML =
-    `<section class="auth">${card(`<h1>${v.title}</h1><form id="auth">${v.body}<p class="error" role="alert"></p><button class="primary">${v.label}</button></form><div class="links">${v.links}</div>${view === "admin" ? "" : demo}`)}</section>`;
+    `<section class="auth">${card(`<h1>${v.title}</h1>${invited && view !== "admin" ? `<p class="invited">登入後會加入「${esc(invited)}」</p>` : ""}<form id="auth">${v.body}<p class="error" role="alert"></p><button class="primary">${v.label}</button></form><div class="links">${v.links}</div>${view === "admin" ? "" : demo}`)}</section>`;
   $("#auth").onsubmit = async (e) => {
     e.preventDefault();
     const button = e.submitter;

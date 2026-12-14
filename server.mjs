@@ -223,13 +223,10 @@ async function api(req, res, token, binary) {
     if (!session) {
       check(body.action === "state", "請重新整理頁面");
       const home = randomUUID();
-      session = { token: randomUUID(), home, user: seed(home) };
-      run(
-        "INSERT INTO sessions(token,home,user) VALUES(?,?,?)",
-        session.token,
-        home,
-        session.user,
-      );
+      // The demo classroom is ready, but the visitor still has to sign in or pick an identity.
+      seed(home);
+      session = { token: randomUUID(), home, user: null };
+      run("INSERT INTO sessions(token,home) VALUES(?,?)", session.token, home);
       const secure =
         req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
       res.setHeader(

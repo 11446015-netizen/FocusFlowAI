@@ -1060,3 +1060,4 @@ dialog.player video { width: 100%; aspect-ratio: 9 / 16; max-height: 70dvh; obje
 .drop strong { font-size: 15px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
 .drop input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
 .drop:hover, .drop.over, .drop:focus-within { border-color: var(--p); background: #f0ecff; }
+.invited { padding: 10px 14px; border-radius: 10px; color: #4b31a8; background: #f0ecff; }

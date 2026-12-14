@@ -58,7 +58,7 @@ try {
     }
   const first = await api("state");
   await api("switch", { user: first.identities.find((u) => u.role === "教師").id });
-  const course = first.courses[0].id;
+  const course = (await api("state")).courses[0].id;
   const bytes = readFileSync(mov);
   const started = Date.now();
   const phone = await settle(await add(course, "手機錄影", bytes));

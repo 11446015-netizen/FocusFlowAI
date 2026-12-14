@@ -127,10 +127,20 @@ export function classroom(services) {
     return c;
   }
 
+  const shared = (token) =>
+    one(
+      "SELECT c.id,c.title FROM invitations i JOIN courses c ON c.id=i.course WHERE token=? AND status='已發布'",
+      String(token),
+    );
+
   return function handle(session, me, b, semantic) {
     if (Object.hasOwn(entrance, b.action)) return entrance[b.action](session, b);
     if (b.action === "state" && !me)
-      return { guest: true, identities: identities(session.home) };
+      return {
+        guest: true,
+        identities: identities(session.home),
+        invited: b.invite ? shared(b.invite)?.title : undefined,
+      };
     check(me, "請先登入");
 
     const space = me.space;
@@ -389,13 +399,10 @@ export function classroom(services) {
         break;
       case "join": {
         check(student, "請先切換為學生再加入");
-        const share = one(
-          "SELECT c.id FROM invitations i JOIN courses c ON c.id=i.course WHERE token=? AND status='已發布'",
-          String(b.token),
-        );
+        const share = shared(b.token);
         check(share, "課程尚未發布或連結已失效");
         run("INSERT OR IGNORE INTO enrollments VALUES(?,?)", share.id, me.id);
-        return share;
+        return { id: share.id };
       }
 
       // Videos

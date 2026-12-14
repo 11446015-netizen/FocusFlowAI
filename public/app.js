@@ -21,7 +21,8 @@ let state,
   objectURL,
   clipEnd,
   playingClip = false,
-  tracked = null;
+  tracked = null,
+  invite = null;
 const userFilter = { text: "", role: "" };
 const reportFilter = { category: "", severity: "", status: "" };
 
@@ -44,7 +45,7 @@ const menu = () =>
       };
 
 async function load() {
-  state = await api("state");
+  state = await api("state", { invite });
   if (state.guest) return;
   student = state.me.role === "學生";
   admin = state.me.role === "管理員";
@@ -123,7 +124,26 @@ async function enterRoom() {
     await load();
     if (!state.guest && !admin) history.replaceState(null, "", "/");
   }
+  await load();
+  await joinInvite();
   await refresh();
+}
+// A shared link waits here until someone is signed in.
+async function joinInvite() {
+  if (!invite || state.guest) return;
+  const token = invite;
+  invite = null;
+  history.replaceState(null, "", location.pathname);
+  try {
+    const result = await api("join", { token });
+    course = { id: result.id };
+    video = thread = null;
+    page = "學習室";
+    await load();
+    toast("已加入 " + course.title);
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 function header() {
@@ -147,7 +167,7 @@ function header() {
   if (active) nav.scrollLeft = active.offsetLeft - nav.clientWidth / 2;
 }
 function login(view = location.pathname === "/admin" ? "admin" : "login") {
-  account.authPage(view, state.identities, enterRoom);
+  account.authPage(view, state, enterRoom);
 }
 function render(deferVideo = false) {
   header();
@@ -1413,21 +1433,9 @@ document.addEventListener("compositionend", (e) => {
 
 async function start() {
   page = sessionStorage.getItem("page") || "總覽";
+  invite = location.hash.match(/^#class=([a-f0-9-]{36})$/)?.[1] || null;
   await load();
-  const token = location.hash.match(/^#class=([a-f0-9-]{36})$/)?.[1];
-  if (token && !state.guest) {
-    try {
-      const result = await api("join", { token });
-      course = { id: result.id };
-      video = thread = null;
-      page = "學習室";
-      await load();
-      history.replaceState(null, "", location.pathname);
-      toast("已加入 " + course.title);
-    } catch (e) {
-      toast(e.message);
-    }
-  }
+  await joinInvite();
   // The admin entrance asks for an admin account even when a student is signed in.
   if (location.pathname === "/admin" && !state.guest && !admin) {
     const { identities } = state;
@@ -1440,6 +1448,10 @@ async function start() {
   }
   render();
 }
+// Opening a shared link in a tab that already shows the site only changes the hash.
+addEventListener("hashchange", () => {
+  if (location.hash.startsWith("#class=")) location.reload();
+});
 start().catch((error) => {
   $("main").innerHTML = `<p class="empty">載入失敗。${esc(error.message)}</p><button class="primary" id="reload">重新載入</button>`;
   $("#reload").onclick = () => location.reload();
