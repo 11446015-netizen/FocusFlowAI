@@ -485,6 +485,32 @@ article {
 article button {
   justify-self: start;
 }
+.grid:has(.reel) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  max-width: 730px;
+  margin: auto;
+}
+.heading:has(+ .grid .reel) {
+  max-width: 730px;
+  margin-inline: auto;
+}
+.reel {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+.reel video {
+  height: auto;
+  aspect-ratio: 9 / 16;
+  max-height: 62dvh;
+  object-fit: contain;
+  background: #18132f;
+}
+.reel > div {
+  display: grid;
+  padding: 18px 20px;
+  gap: 10px;
+}
 .actions {
   flex-wrap: wrap;
   gap: 3px;

@@ -333,6 +333,50 @@ async function ask(e) {
     box.disabled = false;
   }
 }
+const producedShorts = {
+  "/0.mp4": {
+    source: "主鍵的作用",
+    file: "primary-key",
+    title: "兩個林子晴，誰考了 95 分？",
+    summary: "用學號找出正確的成績，看看主鍵為什麼必須唯一且不能為空。",
+  },
+  "/1.mp4": {
+    source: "資料表連接",
+    file: "inner-join",
+    title: "INNER JOIN 之後，小宇去哪了？",
+    summary: "把學生表和選課表連起來，再換成 LEFT JOIN 看看誰回來了。",
+  },
+};
+
+function shortFeature(v, h, segment) {
+  const reel = producedShorts[v.src];
+  if (!reel || segment.title !== reel.source || segment.start !== 25.5)
+    return null;
+  return v.shorts.find(item => item.segment === segment.id)?.id === h.id ? reel : null;
+}
+
+function shortCard(v, h) {
+  const s = v.segments.find(item => item.id === h.segment);
+  const reel = shortFeature(v, h, s);
+  const review = btn("review:" + v.id + ":" + h.id, "審核腳本", "pencil", "tint");
+  if (!reel) {
+    const play = btn("clip:" + v.id + ":" + s.start + ":" + s.end, "播放課程片段", "play", "primary");
+    return card(`<small>課程片段 · ${esc(v.title)} · ${esc(h.status)}</small><h2>${esc(s.title)}</h2><p>${esc(h.script)}</p>${student ? play : review}`);
+  }
+  const source = btn("seek:" + v.id + ":" + s.start, "回到課程 " + time(s.start), "book-open", "tint");
+  return `<article class="reel">
+    <video aria-label="${reel.title}" controls playsinline preload="metadata" poster="/${reel.file}.jpg" src="/${reel.file}.mp4"></video>
+    <div><small>${esc(v.title)} · ${esc(h.status)}</small><h2>${reel.title}</h2>
+    <p>${esc(h.script === s.text ? reel.summary : h.script)}</p>${student ? source : review}</div>
+  </article>`;
+}
+document.addEventListener("play", (event) => {
+  if (!event.target.matches?.(".reel video")) return;
+  for (const player of document.querySelectorAll(".reel video")) {
+    if (player !== event.target) player.pause();
+  }
+}, true);
+
 function other() {
   const courses = state.courses;
   const videos = courses.flatMap((c) => c.videos);
@@ -385,14 +429,7 @@ function other() {
   if (page === "短影音")
     return (
       videos
-        .flatMap((v) =>
-          v.shorts.map((h) => {
-            const s = v.segments.find((s) => s.id === h.segment);
-            return card(
-              `<small>${esc(v.title)} · ${esc(h.status)}</small><h2>${esc(s.title)}</h2><p>${esc(h.script)}</p>${student ? btn("clip:" + v.id + ":" + s.start + ":" + s.end, "播放 " + Math.ceil(s.end - s.start) + " 秒", "play", "primary") : btn("review:" + v.id + ":" + h.id, "審核腳本", "pencil", "tint")}`,
-            );
-          }),
-        )
+        .flatMap((v) => v.shorts.map((h) => shortCard(v, h)))
         .join("") ||
       empty(
         student
@@ -882,10 +919,11 @@ async function act(button) {
         (h) => h.id === Number(extra) && action === "review",
       );
       const s = v.segments.find((s) => s.id === (h?.segment || Number(extra)));
+      const reel = h && shortFeature(v, h, s);
       modal(
         h ? "審核短影音" : "短影音腳本",
-        `<small>播放原片 ${time(s.start)} – ${time(s.end)}</small>` +
-          area("script", "重點說明", h?.script || s.text, 1500) +
+        (reel ? `<small>獨立短影音 · ${reel.title}</small>` : `<small>播放原片 ${time(s.start)} – ${time(s.end)}</small>`) +
+          area("script", "重點說明", reel && h.script === s.text ? reel.summary : h?.script || s.text, 1500) +
           (h
             ? select("status", ["待審核", "已發布", "退回修改"], h.status)
             : ""),
