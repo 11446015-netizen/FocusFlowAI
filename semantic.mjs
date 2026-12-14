@@ -15,17 +15,27 @@ async function embed(text) {
   cache.set(text, data);
   return data;
 }
-export async function rank(rows, question) {
+async function closest(question, items) {
   const query = await embed(question);
   let score = -1,
     id;
-  for (const row of rows) {
-    const vector = await embed(row.title + "。" + row.text);
+  for (const [key, text] of items) {
+    const vector = await embed(text);
     const similarity = query.reduce((total, x, i) => total + x * vector[i], 0);
     if (similarity > score) {
       score = similarity;
-      id = row.id;
+      id = key;
     }
   }
   return { score, id };
 }
+export const rank = (rows, question) =>
+  closest(
+    question,
+    rows.map((row) => [row.id, row.title + "。" + row.text]),
+  );
+export const similar = (questions, question) =>
+  closest(
+    question,
+    questions.map((q) => [q, q]),
+  );
