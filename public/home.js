@@ -2,7 +2,7 @@ import { badge, bars, btn, card, empty, esc, icon, meter, select, tile, time, wh
 
 const line = (body) => `<div class="line row">${body}</div>`;
 
-export function studentHome(d, me) {
+export function studentHome(d, me, demo) {
   const resume = d.resume.filter((v) => !v.done)[0] || d.next || d.resume[0];
   return `${
     resume
@@ -12,7 +12,7 @@ export function studentHome(d, me) {
           "full resume",
         )
       : card(
-          `<h2>${esc(me.name)}，歡迎！</h2><p>老師把你加入課程後，課程會出現在這裡。請向老師要課程分享連結，或告知你的註冊信箱。</p>`,
+          `<h2>${esc(me.name)}，歡迎！</h2>${demo ? `<p>你還沒有課程，可以先加入示範課程「${esc(demo)}」試用。</p>${btn("joinDemo", "加入示範課程", "plus", "primary")}` : ""}<p>老師把你加入課程後，課程會出現在這裡。請向老師要課程分享連結，或告知你的註冊信箱。</p>`,
           "full",
         )
   }

@@ -133,6 +133,17 @@ export function classroom(services) {
       String(token),
     );
 
+  // Someone who registers without a shared link can still open the built-in course of this classroom.
+  const demoCourse = (me, courses) =>
+    me.origin === "register" && me.role === "學生" && !courses.length
+      ? one(
+          `SELECT c.id,c.title FROM courses c JOIN users u ON u.id=c.owner
+           WHERE u.space=? AND u.origin='demo' AND c.status='已發布'
+           AND EXISTS(SELECT 1 FROM videos WHERE course=c.id AND src='/0.mp4') ORDER BY c.id LIMIT 1`,
+          me.space,
+        )
+      : undefined;
+
   return function handle(session, me, b, semantic) {
     if (Object.hasOwn(entrance, b.action)) return entrance[b.action](session, b);
     if (b.action === "state" && !me)
@@ -224,6 +235,7 @@ export function classroom(services) {
           line: line?.bound ? { course: line.course, thread: line.thread } : null,
           quota: student ? qa.usage(me) : null,
           courses: courses.map((c) => describe(c, me, student)),
+          demo: demoCourse(me, courses)?.title,
           ...inbox(me),
           reports: admin
             ? reports("u.space=?", space)
@@ -403,6 +415,12 @@ export function classroom(services) {
         check(share, "課程尚未發布或連結已失效");
         run("INSERT OR IGNORE INTO enrollments VALUES(?,?)", share.id, me.id);
         return { id: share.id };
+      }
+      case "joinDemo": {
+        const demo = demoCourse(me, courses);
+        check(demo, "目前沒有可加入的示範課程");
+        run("INSERT INTO enrollments VALUES(?,?)", demo.id, me.id);
+        return { id: demo.id };
       }
 
       // Videos

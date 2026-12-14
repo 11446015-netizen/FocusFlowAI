@@ -135,6 +135,29 @@ step("註冊、登出、鎖定、重設密碼、跨裝置登入", async () => {
   await a.fails(/一分鐘/, "requestReset", { email: "ming@test.example" });
   await b.do("requestReset", { email: "nobody@test.example" });
 });
+step("沒有分享連結也能加入示範課程", async () => {
+  const solo = new Browser();
+  await solo.do("state");
+  await solo.fails(/請先登入/, "joinDemo");
+  await solo.do("register", { name: "小安", email: "an@test.example", password: "first-pass", confirm: "first-pass" });
+  const before = await solo.do("state");
+  assert.equal(before.courses.length, 0);
+  assert.equal(before.demo, "資料庫系統");
+  const { id } = await solo.do("joinDemo");
+  const after = await solo.do("state");
+  assert.deepEqual(after.courses.map((c) => [c.id, c.videos.length]), [[id, 2]]);
+  assert.equal(after.demo, undefined);
+  await solo.fails(/沒有可加入/, "joinDemo");
+  await solo.do("ask", { course: id, question: "什麼是主鍵？", thread: "t1" });
+  await solo.as("教師");
+  assert.equal((await solo.do("state")).demo, undefined);
+  await solo.fails(/沒有可加入/, "joinDemo");
+  await solo.do("course", { course: id, title: "資料庫系統", description: "", status: "草稿" });
+  await solo.do("logout");
+  await solo.do("login", { email: "an@test.example", password: "first-pass", role: "學生" });
+  assert.equal((await solo.do("state")).demo, undefined, "草稿課程不開放加入");
+  await solo.fails(/沒有可加入/, "joinDemo");
+});
 step("重設後可從另一台裝置登入同一帳號", async () => {
   const c = new Browser();
   await c.do("state");

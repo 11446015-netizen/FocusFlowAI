@@ -393,6 +393,11 @@ step("登出、註冊、重設密碼、管理員入口", async () => {
   await phone.locator("#auth .primary").tap();
   await phone.locator("h2", { hasText: "歡迎" }).waitFor();
   await phone.shot("新帳號首頁");
+  await phone.tap("joinDemo");
+  await phone.locator("#stage video").waitFor();
+  await phone.reload();
+  await phone.locator("#stage video").waitFor();
+  await phone.shot("加入示範課程");
   await phone.tap("profile");
   await phone.tap("profileEdit");
   await phone.setInputFiles("[name=photo]", "public/0.jpg");

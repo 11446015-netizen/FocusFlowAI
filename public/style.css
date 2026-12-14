@@ -117,6 +117,7 @@ nav button,
   color: #61657b;
   border-bottom: 3px solid transparent;
   padding: 3px 6px 0;
+  white-space: nowrap;
 }
 .active {
   border-color: var(--p) !important;
@@ -173,6 +174,7 @@ small {
 .profile small {
   font-size: 11px;
   margin-top: 3px;
+  white-space: nowrap;
 }
 .crumb {
   height: 72px;
@@ -573,6 +575,25 @@ label {
   border-radius: 15px;
   padding: 12px 22px;
   z-index: 10;
+}
+@media (max-width: 1440px) {
+  .wrap {
+    gap: 28px;
+  }
+  nav {
+    gap: 10px;
+  }
+}
+@media (max-width: 1240px) {
+  .profile small {
+    display: none;
+  }
+}
+@media (min-width: 901px) and (max-width: 980px) {
+  nav button {
+    gap: 5px;
+    padding: 3px 3px 0;
+  }
 }
 @media (max-width: 1100px) {
   .wrap {

@@ -141,15 +141,17 @@ async function joinInvite() {
   invite = null;
   history.replaceState(null, "", location.pathname);
   try {
-    const result = await api("join", { token });
-    course = { id: result.id };
-    video = thread = null;
-    page = "學習室";
-    await load();
-    toast("已加入 " + course.title);
+    await joined(await api("join", { token }));
   } catch (error) {
     toast(error.message);
   }
+}
+async function joined(result) {
+  course = { id: result.id };
+  video = thread = null;
+  page = "學習室";
+  await load();
+  toast("已加入 " + course.title);
 }
 
 function header() {
@@ -495,7 +497,7 @@ function other() {
   const videos = courses.flatMap((c) => c.videos);
   if (page === "總覽")
     return student
-      ? home.studentHome(data, state.me)
+      ? home.studentHome(data, state.me, state.demo)
       : admin
         ? home.adminHome(data, state)
         : home.teacherHome(data, state);
@@ -869,6 +871,12 @@ async function act(button) {
       else button.remove();
       break;
     }
+    case "joinDemo":
+      await joined(await api("joinDemo"));
+      history.pushState({ page }, "");
+      sessionStorage.setItem("page", page);
+      await refresh();
+      break;
     case "sample":
       await mutate("sample", { course: state.courses[0].id }, "已載入示範同學");
       break;
